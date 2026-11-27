@@ -2,7 +2,28 @@
 
 Agentic SEO Auditor is a portfolio project for auditing one public webpage and turning deterministic findings into evidence-linked recommendations a person can review and export.
 
-**Status** — Design and implementation plan only. The application, automated tests, and demo are planned.
+**Status** — Phase 1 scaffolding includes a React page, an Express health endpoint, a shared Zod contract, and automated checks. The audit workflow and offline audit demo are planned.
+
+## Run locally
+
+Use Node.js `24.22.3` (pinned in `.nvmrc`) and npm 11. From the repository root:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open <http://127.0.0.1:5173>. Vite proxies `/api` to Express at `127.0.0.1:3000`. The page calls `GET /api/health` and displays **API is healthy** when it receives `{ "status": "ok" }`. The default setup needs no environment file. To change the API port, copy `.env.example` to `.env` in the repository root and edit `PORT` before starting the app.
+
+To run the built app, use `npm run build` followed by `npm start`, then open <http://127.0.0.1:3000> (or the configured API port). Express serves both the built frontend and API.
+
+## Workspace and checks
+
+- `apps/web` owns the React UI and Vite development proxy.
+- `apps/api` owns the Express app, HTTP listener, and Supertest integration tests.
+- `packages/shared` exports the health response schema and its inferred TypeScript type for both apps.
+
+Run `npm test` for the Vitest/Supertest suite. Run `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run format:check` for the remaining checks. `npm run format` applies Prettier. GitHub Actions runs the checks on pushes and pull requests.
 
 ## Planned workflow
 
