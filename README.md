@@ -2,7 +2,7 @@
 
 Agentic SEO Auditor is a portfolio project for auditing one public webpage and turning deterministic findings into evidence-linked recommendations a person can review and export.
 
-**Status** — Phase 1 scaffolding includes a React page, an Express health endpoint, a shared Zod contract, and automated checks. The audit workflow and offline audit demo are planned.
+**Status** — Phase 2 fetches and analyzes one public webpage. The results include static metadata, page content samples, and six evidence-based checks. AI, saved audits, and report export are planned.
 
 ## Run locally
 
@@ -13,17 +13,25 @@ npm ci
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. Vite proxies `/api` to Express at `127.0.0.1:3000`. The page calls `GET /api/health` and displays **API is healthy** when it receives `{ "status": "ok" }`. The default setup needs no environment file. To change the API port, copy `.env.example` to `.env` in the repository root and edit `PORT` before starting the app.
+Open <http://127.0.0.1:5173>. Vite proxies `/api` to Express at `127.0.0.1:3000`. The default setup needs no environment file or API key. To change the API port, copy `.env.example` to `.env` in the repository root and edit `PORT` before starting the app.
 
 To run the built app, use `npm run build` followed by `npm start`, then open <http://127.0.0.1:3000> (or the configured API port). Express serves both the built frontend and API.
 
+### Verify in a browser
+
+1. Enter `https://example.com/` and click **Analyze**. A network connection to the public site is required. Check the loading message, then the final URL, HTTP status, metadata, and six findings. Use the **Network** tab to inspect the JSON response from `POST /api/audits`.
+2. Expand **Headings**, **Images**, **Internal links**, **External links**, **Robots directives**, and **Visible text excerpt**. Site content can change. An **Issue** identifies an observed omission. A **Review** item needs context. These checks do not measure Google rankings. [Google SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
+3. Enter `http://127.0.0.1/` and click **Analyze**. Check that the previous results clear and the page shows a blocked-destination error.
+
+The audit supports UTF-8, uncompressed HTML from public IPv4-accessible hosts on standard HTTP(S) ports. It follows at most two redirects, retrieves up to 1 MiB within 10 seconds, and runs one audit at a time. It inspects static HTML and never visits the links or images it lists.
+
 ## Workspace and checks
 
-- `apps/web` owns the React UI and Vite development proxy.
-- `apps/api` owns the Express app, HTTP listener, and Supertest integration tests.
-- `packages/shared` exports the health response schema and its inferred TypeScript type for both apps.
+- `apps/web` owns the URL form, audit results and Vite development proxy.
+- `apps/api` owns the Express app, safe retrieval, Cheerio extraction, deterministic checks, and fixture-backed tests.
+- `packages/shared` exports the health and audit contracts as Zod schemas and inferred TypeScript types.
 
-Run `npm test` for the Vitest/Supertest suite. Run `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run format:check` for the remaining checks. `npm run format` applies Prettier. GitHub Actions runs the checks on pushes and pull requests.
+Run `npm test` for the Vitest/Supertest suite. Test retrieval uses fixtures and stubbed DNS and transport, so the suite can run without external websites. Run `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run format:check` for the remaining checks. `npm run format` applies Prettier. GitHub Actions runs the checks on pushes and pull requests.
 
 ## Planned workflow
 

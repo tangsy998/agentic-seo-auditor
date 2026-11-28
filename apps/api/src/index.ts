@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 
@@ -10,6 +11,13 @@ const host = "127.0.0.1";
 const staticDirectory = fileURLToPath(
   new URL("../../web/dist/", import.meta.url),
 );
-createApp(staticDirectory).listen(port, host, () => {
+createServer(
+  {
+    requestTimeout: 10_000,
+    headersTimeout: 5_000,
+    connectionsCheckingInterval: 1_000,
+  },
+  createApp(staticDirectory),
+).listen(port, host, () => {
   console.log(`API listening at http://${host}:${port}`);
 });
