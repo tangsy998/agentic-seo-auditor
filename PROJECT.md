@@ -4,7 +4,7 @@
 
 Build a 2–3 day local portfolio demo that shows the boundary between deterministic analysis, model judgment, and human approval. In an interview, trace one finding from HTML to an evidence ID, a tool call, a validated draft, a human decision, and an export. Show how the system behaves when the model fails.
 
-The MVP audits one user-supplied public HTTP(S) page per request. It provides one React screen for submission, findings, recommendation review, and export. Use one sequential workflow, one agent, one read-only tool, one SQLite file, and one plain-text report. Defer crawling, headless rendering, accounts, job queues, streaming, agent memory, multiple models, SEO scoring, and cloud deployment.
+The MVP audits one user-supplied public HTTP(S) page per request. It uses one React screen and one SEO agent with scoped read-only tools. Persistence, recommendation review, and plain-text export are later phases. Defer crawling, headless rendering, accounts, job queues, streaming UI, agent memory, multiple models, SEO scoring, and cloud deployment.
 
 ## Architecture and requirements
 
@@ -20,12 +20,37 @@ The response includes the first page title, meta description and viewport tag, r
 
 The checks label missing or blank titles and descriptions and omitted image `alt` attributes as observed issues. Explicitly empty `alt` is counted separately and accepted because decorative images may need it. Missing or unusable HTML canonicals, unusual H1 counts, and missing viewport metadata are review items. A pass confirms the specific condition tested. Status and severity are local audit judgments. [Google Search Central SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
 
+### Phase 3 implementation
+
+Express completes the deterministic audit before the recommendation service runs. `AI_MODE=mock` is the default and uses deterministic action selection without the SDK or credentials. `AI_MODE=live` instantiates a per-audit Mastra agent with the OpenRouter adapter and no memory, plugins, shell, or network tools. Each tool closes over only the current snapshot and accepts an empty object. Metadata, heading and text samples, and deterministic findings are separately available through `inspectMetadata`, `inspectContent`, and `inspectFindings`. The model chooses which tools to invoke. The inspection stage requires an initial tool call, and the service requires a successful findings read before generating proposals.
+
+The final stage disables tools and uses Mastra `structuredOutput` with native JSON Schema via OpenRouter. It receives only the observed snapshots and eligible action IDs, with page values treated as untrusted data. The backend independently parses the output with Zod and checks that each action matches a unique, observed, actionable finding. H1 actions also require the corresponding H1 count. The server supplies titles, actions, categories, and severity from its catalog and deterministic findings. This rules out invented factual prose and ranking claims in the result while allowing the model to choose and prioritize actions. All-pass audits skip generation. Empty valid selections are allowed.
+
+The server reports model calls, completed tool reads, and latency. It totals token counts and provider-reported USD cost only when the relevant usage is present for every call. Mock mode uses zero model calls. A deadline or validation failure produces an AI-specific error and leaves the deterministic response intact. Live failures never trigger mock execution. See the README for the exact configuration and cost controls.
+
+SDK compatibility was checked with `@mastra/core` 1.86.0, `@openrouter/ai-sdk-provider` 3.1.0, AI SDK 7.0.184, and Zod 4.6.7. An offline transport test verified tool invocation and a native `response_format` request on the configured `google/gemini-3.1-flash-lite` route. The OpenRouter model page documents both capabilities. [Mastra Agent.generate](https://mastra.ai/reference/agents/generate) · [OpenRouter Mastra integration](https://openrouter.ai/docs/guides/community/mastra) · [Gemini 3.1 Flash Lite](https://openrouter.ai/google/gemini-3.1-flash-lite)
+
+### Phase 3 verification
+
+Automated verification passed with 80 tests across 6 files. Lint, typecheck, build, and formatting also passed. Manual browser verification passed in mock mode.
+
+The two successful live runs used `google/gemini-3.1-flash-lite` to audit `https://example.com`. Each returned 6 deterministic findings and 3 AI recommendations. These are individual manual observations from one run per mode and do not establish typical latency, usage, or cost.
+
+| Mode        | AI latency | Model calls | Tool calls | Input tokens | Output tokens | Provider-reported cost |
+| ----------- | ---------- | ----------- | ---------- | ------------ | ------------- | ---------------------- |
+| Development | 3,082 ms   | 3           | 2          | 1,108        | 116           | 0.000451 USD           |
+| Production  | 3,559 ms   | 3           | 2          | 1,108        | 116           | 0.000451 USD           |
+
+The development-mode result was independently cross-checked against the OpenRouter dashboard. In a separate missing-credential test, live AI execution reported failure, all six deterministic findings remained available, and the application did not fall back to mock mode.
+
+An earlier development-mode request returned `ECONNRESET` when the backend restarted during the request. A subsequent request succeeded after refreshing. The exact restart trigger remains unverified.
+
 ### Remaining MVP design
 
 1. **React and Express.** A Vite dev proxy serves same-origin API requests during development. The built Express server serves the bundled frontend and API on loopback. Use a single in-flight audit per process and return a retryable busy error for concurrent submissions. Keep audit creation synchronous with a 35-second end-to-end deadline. Review and export are separate requests.
 2. **Retrieve and extract.** Reuse the Phase 2 retriever and extractor for live audits. Supply fixture HTML to the same extractor for the reproducible demo.
 3. **Check.** Reuse the Phase 2 rules and expose their stable IDs and bounded evidence to downstream steps.
-4. **Recommend.** Compose Mastra steps for retrieval and extraction, checks, and draft validation. For nonempty findings, a single agent receives the finding IDs and uses `getFindingEvidence` to look up one or more IDs from the current audit. Its scoped context comes from the server and exposes no other audit, network, file, or write access. Skip AI on an empty finding list. Start with a 20-second AI deadline, four model steps, a 1,200-output-token limit, and no automatic retries. Require an observed successful tool call and verify that every cited finding was returned during that run. Persist successful output only after validation.
+4. **Recommend.** Reuse the Phase 3 recommendation service and persist only validated proposals.
 5. **Persist and review.** Save the audit and its recommendations atomically after checks and the AI attempt. On model failure, timeout or invalid output, save deterministic findings with an explicit AI failure code and zero recommendations. Fetch failures produce a typed API error and no saved audit. The UI shows loading, empty, failure and stale-review states. Reopen the last audit after refresh using its ID in the URL. Edits return items to pending, requiring explicit reapproval.
 6. **Export.** Generate a UTF-8 `text/plain` attachment from a consistent read of the audit and current approved recommendations, including their cited observations. Use a filename based on the server-generated audit ID. Exclude pending and rejected items. A later review decision affects the next export. Display status, duration and request ID in local diagnostic logs without logging raw content.
 
@@ -39,13 +64,13 @@ Use two SQLite tables with foreign keys enabled. Store the bounded findings toge
 | Finding        | `id`, `check`, `observed` (short server-generated observation, max 300 characters)                                                                                          |
 | Recommendation | `id`, `auditId`, `title`, `action`, `priority` (`high`, `medium`, `low`), `findingIds`, `status` (`pending`, `approved`, `rejected`), `revision` (starts at 1), `updatedAt` |
 
-URLs stored and displayed in audit records omit queries and fragments. The model schema accepts only `title` (1–100 characters), `action` (1–500), `priority`, and unique `findingIds` (1–3), with trimmed nonblank plain text. Accept one to five drafts after a successful nonempty audit. Reject the entire batch for schema violations, duplicate normalized title/action pairs, unknown or unobserved finding IDs, or missing tool use. Use stored observations in the report. Evidence linkage verifies provenance. The reviewer assesses whether the recommendation follows from that evidence.
+URLs stored and displayed in audit records omit queries and fragments. The Phase 3 model schema accepts up to five `actionId` and `findingId` pairs. Reject the entire batch for invalid or duplicate references or unsupported action relationships. Future persisted drafts can retain these IDs and the server-rendered recommendation. Reports use the stored observations. Reviewers assess whether the selected action is appropriate for the page.
 
 ## API contract
 
 `GET /api/health` is implemented in Phase 1. It returns `200` with JSON `{ "status": "ok" }` and `Cache-Control: no-store`. The response indicates that the HTTP app is running.
 
-Phase 2 accepts `POST /api/audits` with `{ "url": "https://example.com/" }`. A successful transient analysis returns `200` with `{ page, findings }`. Each finding has `checkId`, `status` (`pass`, `issue`, `review`), `severity` (`info`, `low`, `medium`), `description`, and `evidence` entries with labels and observed values. Audit errors use `{ error: { code, message, requestId } }`. Upstream HTTP failures return `502 UPSTREAM_HTTP_ERROR` with the upstream status in the message. Retrieval timeout returns `504`; concurrent audits return `429` with `Retry-After`. Audit responses have `Cache-Control: no-store`. The persisted audit contracts below are planned.
+`POST /api/audits` accepts `{ "url": "https://example.com/" }`. A successful transient analysis returns `200` with `{ page, findings, ai }`. Each finding has `checkId`, `status`, `severity`, `description`, and observed `evidence`. The `ai` object includes `mode`, `status` (`completed`, `skipped`, `failed`), `metrics`, and `recommendations`, with a safe `error` on failure. Findings remain available when `ai.status` is `failed`. Retrieval and request errors keep their existing HTTP statuses and `{ error: { code, message, requestId } }` envelope. Audit responses have `Cache-Control: no-store`. The persisted audit contracts below are planned.
 
 JSON mutation bodies use strict schemas and a 16 KiB parser limit. Return errors as `{ error: { code, message, requestId } }` with safe messages. Audit responses include `recommendations` and the audit fields above.
 
@@ -68,7 +93,7 @@ Phase 2 implements these retrieval controls and the audit route’s JSON, loopba
 
 ## Technology choices and verification
 
-Official references reviewed November 27, 2026. Phase 1 pins Node 24.22.3 and uses TypeScript 5.9.3, Express 5, React 19, Vite 8, Zod 4, Vitest 4 and Supertest 7, with resolved versions in `package-lock.json`. Validate the full Mastra/provider/Zod tuple before enabling live AI features.
+Official references reviewed November 27, 2026. Phase 1 pins Node 24.22.3 and uses TypeScript 5.9.3, Express 5, React 19, Vite 8, Zod 4, Vitest 4 and Supertest 7, with resolved versions in `package-lock.json`. The Phase 3 implementation and verification sections record the tested Mastra, OpenRouter, and Zod versions and the manual live observations.
 
 | Choice                                    | Planned API and rationale                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

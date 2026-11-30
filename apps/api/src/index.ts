@@ -1,5 +1,7 @@
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
+import { readAiConfig } from "./ai/config.js";
+import { createRecommendationService } from "./ai/service.js";
 import { createApp } from "./app.js";
 
 const port = Number(process.env.PORT ?? "3000");
@@ -17,7 +19,11 @@ createServer(
     headersTimeout: 5_000,
     connectionsCheckingInterval: 1_000,
   },
-  createApp(staticDirectory),
+  createApp(
+    staticDirectory,
+    undefined,
+    createRecommendationService(readAiConfig(process.env)),
+  ),
 ).listen(port, host, () => {
   console.log(`API listening at http://${host}:${port}`);
 });

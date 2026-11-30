@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import express, { type ErrorRequestHandler } from "express";
+import type { Recommend } from "../ai/service.js";
 import {
   auditRequestSchema,
   auditResponseSchema,
@@ -10,7 +11,10 @@ import { AuditError } from "./error.js";
 import { extractPage } from "./extract.js";
 import { fetchPublicHtml } from "./retrieve.js";
 
-export function createAuditRouter(fetchPage: typeof fetchPublicHtml) {
+export function createAuditRouter(
+  fetchPage: typeof fetchPublicHtml,
+  recommend: Recommend,
+) {
   const router = express.Router();
   let busy = false;
   router.use((_request, response, next) => {
@@ -78,11 +82,11 @@ export function createAuditRouter(fetchPage: typeof fetchPublicHtml) {
       busy = true;
       try {
         const page = extractPage(await fetchPage(input.data.url));
+        const findings = analyzePage(page);
+        const ai = await recommend(page, findings);
         response
           .status(200)
-          .json(
-            auditResponseSchema.parse({ page, findings: analyzePage(page) }),
-          );
+          .json(auditResponseSchema.parse({ page, findings, ai }));
       } finally {
         busy = false;
       }

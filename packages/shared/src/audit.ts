@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiResultSchema } from "./recommendations.js";
 
 export const auditRequestSchema = z.strictObject({
   url: z
@@ -94,6 +95,7 @@ export const seoFindingSchema = z.strictObject({
 export const auditResponseSchema = z.strictObject({
   page: extractedPageSchema,
   findings: z.array(seoFindingSchema).max(6),
+  ai: aiResultSchema,
 });
 
 export const auditErrorSchema = z.strictObject({

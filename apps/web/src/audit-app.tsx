@@ -5,6 +5,7 @@ import {
   type AuditResponse,
 } from "@seo-auditor/shared";
 import "./audit.css";
+import { Recommendations } from "./recommendations";
 
 function Samples<T>({
   label,
@@ -39,7 +40,7 @@ function Samples<T>({
   );
 }
 
-function AuditResults({ page, findings }: AuditResponse) {
+function AuditResults({ page, findings, ai }: AuditResponse) {
   return (
     <>
       <section aria-labelledby="findings">
@@ -70,6 +71,7 @@ function AuditResults({ page, findings }: AuditResponse) {
           )}
         </div>
       </section>
+      <Recommendations ai={ai} findings={findings} />
       <section aria-labelledby="page-information">
         <h2 id="page-information">Extracted webpage information</h2>
         <dl>

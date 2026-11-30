@@ -1,11 +1,13 @@
 import express from "express";
 import type { HealthResponse } from "@seo-auditor/shared";
+import { createRecommendationService, type Recommend } from "./ai/service.js";
 import { fetchPublicHtml } from "./audit/retrieve.js";
 import { createAuditRouter } from "./audit/router.js";
 
 export function createApp(
   staticDirectory?: string,
   fetchPage = fetchPublicHtml,
+  recommend: Recommend = createRecommendationService(),
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -15,7 +17,7 @@ export function createApp(
     response.set("Cache-Control", "no-store").json(health);
   });
 
-  app.use("/api/audits", createAuditRouter(fetchPage));
+  app.use("/api/audits", createAuditRouter(fetchPage, recommend));
 
   if (staticDirectory) {
     app.use(express.static(staticDirectory));
