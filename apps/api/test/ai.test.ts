@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
-import { aiResultSchema, auditResponseSchema } from "@seo-auditor/shared";
+import { aiResultSchema, savedAuditSchema } from "@seo-auditor/shared";
 import { createApp } from "../src/app.js";
 import { readAiConfig } from "../src/ai/config.js";
 import {
@@ -190,8 +190,8 @@ describe("recommendation service in mock mode", () => {
     )
       .post("/api/audits")
       .send({ url: sourceUrl.href })
-      .expect(200);
-    const result = auditResponseSchema.parse(response.body);
+      .expect(201);
+    const result = savedAuditSchema.parse(response.body);
     expect(result.findings).toEqual(analyzePage(extractPage(fetched)));
     expect(result.ai).toMatchObject({
       status: "failed",

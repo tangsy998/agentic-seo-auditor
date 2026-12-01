@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
 import supertest from "supertest";
 import { describe, expect, it, vi } from "vitest";
-import { auditErrorSchema, auditResponseSchema } from "@seo-auditor/shared";
+import { auditErrorSchema, savedAuditSchema } from "@seo-auditor/shared";
 import { createApp } from "../src/app.js";
 import { createPageFetcher, type FetchedPage } from "../src/audit/retrieve.js";
 
@@ -24,9 +24,9 @@ describe("POST /api/audits", () => {
     });
     const response = await post(createApp(undefined, fetchPage))
       .send({ url })
-      .expect(200)
+      .expect(201)
       .expect("Cache-Control", "no-store");
-    const audit = auditResponseSchema.parse(response.body);
+    const audit = savedAuditSchema.parse(response.body);
     expect(audit.page.title).toBe("Example Garden");
     expect(audit.findings.every((finding) => finding.status === "pass")).toBe(
       true,

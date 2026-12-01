@@ -8,3 +8,13 @@ coverage/
 .npm-cache/
 .tooling/
 *.log
+/.data/
+/reports/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+seo-audit-*.md
+seo-audit-*.json

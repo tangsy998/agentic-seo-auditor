@@ -1,11 +1,14 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  auditErrorSchema,
-  auditResponseSchema,
-  type AuditResponse,
+  savedAuditSchema,
+  type SavedAudit,
+  type ReportFormat,
+  type ReviewRequest,
 } from "@seo-auditor/shared";
 import "./audit.css";
+import { apiJson, errorMessage, requireSuccess } from "./api";
 import { Recommendations } from "./recommendations";
+import { SavedAudits } from "./saved-audits";
 
 function Samples<T>({
   label,
@@ -40,7 +43,13 @@ function Samples<T>({
   );
 }
 
-function AuditResults({ page, findings, ai }: AuditResponse) {
+function AuditResults({
+  audit,
+  disabled,
+  onReview,
+  onExport,
+}: Parameters<typeof Recommendations>[0]) {
+  const { page, findings } = audit;
   return (
     <>
       <section aria-labelledby="findings">
@@ -71,7 +80,12 @@ function AuditResults({ page, findings, ai }: AuditResponse) {
           )}
         </div>
       </section>
-      <Recommendations ai={ai} findings={findings} />
+      <Recommendations
+        audit={audit}
+        disabled={disabled}
+        onReview={onReview}
+        onExport={onExport}
+      />
       <section aria-labelledby="page-information">
         <h2 id="page-information">Extracted webpage information</h2>
         <dl>
@@ -141,41 +155,113 @@ function AuditResults({ page, findings, ai }: AuditResponse) {
 }
 
 export function AuditApp() {
+  const [initialId] = useState(() =>
+    new URLSearchParams(window.location.search).get("audit"),
+  );
   const [url, setUrl] = useState("");
-  const [result, setResult] = useState<AuditResponse>();
+  const [result, setResult] = useState<SavedAudit>();
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [activity, setActivity] = useState(
+    initialId ? "Opening saved audit…" : "",
+  );
+  const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (loading) return;
-    setLoading(true);
+  useEffect(() => {
+    if (!initialId) return;
+    const controller = new AbortController();
+    const path = `/api/audits/${encodeURIComponent(initialId)}`;
+    apiJson(path, { signal: controller.signal })
+      .then((body) => {
+        if (!controller.signal.aborted) setResult(savedAuditSchema.parse(body));
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setError(errorMessage(reason));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setActivity("");
+      });
+    return () => controller.abort();
+  }, [initialId]);
+
+  async function perform(label: string, run: () => Promise<void>) {
+    if (activity) return;
+    setActivity(label);
     setError("");
-    setResult(undefined);
+    setNotice("");
     try {
-      const response = await fetch("/api/audits", {
+      await run();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setActivity("");
+    }
+  }
+
+  function showAudit(body: unknown) {
+    const audit = savedAuditSchema.parse(body);
+    setResult(audit);
+    const address = new URL(window.location.href);
+    address.searchParams.set("audit", audit.id);
+    window.history.replaceState(null, "", address);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void perform("Analyzing webpage…", async () => {
+      setResult(undefined);
+      const address = new URL(window.location.href);
+      address.searchParams.delete("audit");
+      window.history.replaceState(null, "", address);
+      const body = await apiJson("/api/audits", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
       });
-      const body: unknown = await response.json();
-      if (!response.ok) {
-        const parsed = auditErrorSchema.safeParse(body);
-        setError(
-          parsed.success
-            ? parsed.data.error.message
-            : "The audit could not be completed.",
-        );
-        return;
-      }
-      setResult(auditResponseSchema.parse(body));
-    } catch {
-      setError(
-        "Could not read the audit response. Check that the API is running and try again.",
+      showAudit(body);
+      setRefresh((current) => current + 1);
+      setNotice("Audit saved.");
+    });
+  }
+
+  function open(id: string) {
+    void perform("Opening saved audit…", async () => {
+      showAudit(await apiJson(`/api/audits/${id}`));
+      setNotice("Saved audit opened.");
+    });
+  }
+
+  function review(path: string, request: ReviewRequest) {
+    void perform("Saving review…", async () => {
+      showAudit(
+        await apiJson(path, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+        }),
       );
-    } finally {
-      setLoading(false);
-    }
+      setRefresh((current) => current + 1);
+      setNotice("Review saved.");
+    });
+  }
+
+  function download(format: ReportFormat) {
+    if (!result) return;
+    const id = result.id;
+    void perform("Preparing report…", async () => {
+      const response = await requireSuccess(
+        await fetch(`/api/audits/${id}/report?format=${format}`),
+      );
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `seo-audit-${id}.${format === "markdown" ? "md" : "json"}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setNotice("Report download started.");
+    });
   }
 
   return (
@@ -192,14 +278,27 @@ export function AuditApp() {
             required
             value={url}
             onChange={(event) => setUrl(event.target.value)}
-            disabled={loading}
+            disabled={!!activity}
           />
-          <button disabled={loading}>Analyze</button>
+          <button disabled={!!activity}>Analyze</button>
         </div>
       </form>
-      {loading && <p role="status">Analyzing webpage…</p>}
+      {(activity || notice) && <p role="status">{activity || notice}</p>}
       {error && <p role="alert">{error}</p>}
-      {result && <AuditResults {...result} />}
+      {result && (
+        <AuditResults
+          audit={result}
+          disabled={!!activity}
+          onReview={review}
+          onExport={download}
+        />
+      )}
+      <SavedAudits
+        onOpen={open}
+        activeId={result?.id}
+        disabled={!!activity}
+        refresh={refresh}
+      />
     </main>
   );
 }

@@ -2,11 +2,11 @@
 
 Agentic SEO Auditor is a portfolio project for auditing one public webpage and turning deterministic findings into evidence-linked recommendations a person can review and export.
 
-**Status** — Phase 3 is implemented and manually verified. Mock mode is the default. Saved audits, approval, editing, and report export are planned.
+**Status** — Phase 4 is implemented and manually verified in development and production. It adds saved audits, human review, and approved-only Markdown and JSON reports. Mock AI mode is the default.
 
 ## Run locally
 
-Use Node.js `24.22.3` (pinned in `.nvmrc`) and npm 11. From the repository root:
+Use Node.js `24.22.3` or a newer release in the Node 24 line, and npm 11. `.nvmrc` pins `24.22.3` for reproducible setup and GitHub Actions. No specific npm patch is required. From the repository root:
 
 ```sh
 npm ci
@@ -16,6 +16,34 @@ npm run dev
 Open <http://127.0.0.1:5173>. Vite proxies `/api` to Express at `127.0.0.1:3000`. The default setup needs no environment file or API key. To change the API port, copy `.env.example` to `.env` in the repository root and edit `PORT` before starting the app.
 
 To run the built app, use `npm run build` followed by `npm start`, then open <http://127.0.0.1:3000> (or the configured API port). Express serves both the built frontend and API.
+
+### Check your runtime on Windows
+
+Run these commands in the PowerShell session you use to start the project.
+
+```powershell
+Get-Command node, npm.cmd | Select-Object Name, Source
+node --version
+node -p "process.execPath"
+npm.cmd --version
+npm.cmd run check:runtime
+```
+
+Node `22.12.0` previously caused five Vitest suites to fail because `node:sqlite` was unavailable. Select Node `24.22.3` or newer within Node 24, open a fresh terminal if needed, verify the executable path, and run `npm ci` again. The runtime check runs before `dev`, `start`, `build`, and `test`. The system Node installation is sufficient. No project script depends on `.tooling`.
+
+### Local SQLite storage
+
+On first start, the API creates `.data/audits.sqlite` and initializes schema version 1. Set `AUDIT_DB_PATH` on the server to use another file. Relative paths resolve from the process working directory. The project’s start commands run from the repository root. SQLite is bundled with the pinned Node version. Tests use independent in-memory or temporary databases.
+
+The database keeps page excerpts, findings, and human edits on disk in plain text. This MVP is designed for one local reviewer and has no authentication or automatic retention. The default database directory, SQLite sidecars, and generated report names are ignored by Git.
+
+### Manually test review and export
+
+1. Start in mock mode. For an isolated PowerShell session, set `$env:AI_MODE = "mock"` and `$env:AUDIT_DB_PATH = ".data/phase4-demo.sqlite"`, then run `npm run dev`. Open <http://127.0.0.1:5173>.
+2. Analyze `https://example.com/` or another public URL with an issue or review finding. Check that the audit appears in **Audit history** and recommendations start pending. The new audit fetches the target webpage and mock mode makes zero model calls.
+3. Approve one recommendation, reject another, and leave a third pending if available. Edit the approved recommendation and verify that it returns to pending and retains its original text and evidence. Reapprove the edit. Open **Review history** to inspect the timestamps and state changes. Use **Reopen for review** on a rejected item to return it to pending.
+4. Download both formats. Check that only approved recommendations appear in the approved section and that the approved human edit appears with its evidence. With zero approvals, the download buttons are disabled and explain how to enable export.
+5. Refresh or restart the app with the same database path. Open the audit from **Audit history** and verify that its state, evidence, and AI metrics persist. Reading, reviewing, and exporting a saved audit make no additional webpage or LLM calls.
 
 ### Verify mock mode in a browser
 
@@ -48,26 +76,17 @@ The integration makes no automatic retries or model fallbacks. It requires OpenR
 
 ## Workspace and checks
 
+Phase 4's browser checks passed in both development and production using mock AI. The final report contained two approved recommendations, one of which was human-edited. The Windows system-runtime checks passed with Node `24.22.3` and npm `11.19.1`, including 94 tests across 9 files. [Phase 4 verification](PROJECT.md#phase-4-verification)
+
 Phase 3 verification passed 80 tests across 6 files, plus lint, typecheck, build, and formatting. Mock mode passed browser verification. Two individual live audits of `https://example.com` each returned six deterministic findings and three recommendations. The missing-credential test preserved the findings and showed an AI failure without mock fallback. [Manual observations and metrics](PROJECT.md#phase-3-verification)
 
-- `apps/web` owns the URL form, audit results and Vite development proxy.
-- `apps/api` owns safe retrieval, deterministic checks, the Mastra runner and OpenRouter adapter, and fixture-backed tests.
-- `packages/shared` exports audit, recommendation, and error contracts as Zod schemas and inferred TypeScript types.
+- `apps/web` owns the audit, history, review and export interface and the Vite development proxy.
+- `apps/api` owns retrieval, deterministic checks, AI integration, SQLite persistence and report formatting.
+- `packages/shared` exports the audit, review, history, report and error contracts as Zod schemas and inferred TypeScript types.
 
 Run `npm test` for the Vitest/Supertest suite. Tests use fixture HTML and mock execution. The Mastra/OpenRouter compatibility tests run the SDKs against a fake HTTP transport. The suite requires no provider credentials, external websites, or paid calls. Run `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run format:check` for the remaining checks. GitHub Actions runs the checks on pushes and pull requests.
 
-## Planned workflow
-
-1. Enter a public webpage URL or run the bundled offline demo.
-2. Extract on-page metadata and content from static HTML and view deterministic findings.
-3. Review recommendations from the local mock runner or the live Mastra agent that reads audit evidence through scoped tools.
-4. Edit, approve, or reject recommendations and download a plain-text report of approved items.
-
-## Planned stack
-
-React, TypeScript, and Vite for the UI. Node.js, Express, Cheerio, Zod, and SQLite for the server and data. Mastra and OpenRouter for AI orchestration. Vitest and Supertest for tests, with GitHub Actions for build, test, and artifact generation.
-
-The planned end-to-end demo will use bundled HTML for reproducible results without external websites.
+The [API contract](PROJECT.md#api-contract) describes the persisted endpoints and review transitions. The offline end-to-end demo and CI artifact packaging remain tracked in the implementation plan.
 
 - [Project specification](PROJECT.md)
 - [Implementation plan](PLAN.md)

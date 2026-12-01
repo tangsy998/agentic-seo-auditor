@@ -4,7 +4,7 @@
 
 Build a 2–3 day local portfolio demo that shows the boundary between deterministic analysis, model judgment, and human approval. In an interview, trace one finding from HTML to an evidence ID, a tool call, a validated draft, a human decision, and an export. Show how the system behaves when the model fails.
 
-The MVP audits one user-supplied public HTTP(S) page per request. It uses one React screen and one SEO agent with scoped read-only tools. Persistence, recommendation review, and plain-text export are later phases. Defer crawling, headless rendering, accounts, job queues, streaming UI, agent memory, multiple models, SEO scoring, and cloud deployment.
+The MVP audits one user-supplied public HTTP(S) page per request. It uses one React screen, one SEO agent with scoped read-only tools, and a local database for audit history, human review, and Markdown and JSON reports. Defer crawling, headless rendering, accounts, job queues, streaming UI, agent memory, multiple models, SEO scoring, and cloud deployment.
 
 ## Architecture and requirements
 
@@ -45,43 +45,74 @@ The development-mode result was independently cross-checked against the OpenRout
 
 An earlier development-mode request returned `ECONNRESET` when the backend restarted during the request. A subsequent request succeeded after refreshing. The exact restart trigger remains unverified.
 
-### Remaining MVP design
+### Phase 4 implementation
 
-1. **React and Express.** A Vite dev proxy serves same-origin API requests during development. The built Express server serves the bundled frontend and API on loopback. Use a single in-flight audit per process and return a retryable busy error for concurrent submissions. Keep audit creation synchronous with a 35-second end-to-end deadline. Review and export are separate requests.
-2. **Retrieve and extract.** Reuse the Phase 2 retriever and extractor for live audits. Supply fixture HTML to the same extractor for the reproducible demo.
-3. **Check.** Reuse the Phase 2 rules and expose their stable IDs and bounded evidence to downstream steps.
-4. **Recommend.** Reuse the Phase 3 recommendation service and persist only validated proposals.
-5. **Persist and review.** Save the audit and its recommendations atomically after checks and the AI attempt. On model failure, timeout or invalid output, save deterministic findings with an explicit AI failure code and zero recommendations. Fetch failures produce a typed API error and no saved audit. The UI shows loading, empty, failure and stale-review states. Reopen the last audit after refresh using its ID in the URL. Edits return items to pending, requiring explicit reapproval.
-6. **Export.** Generate a UTF-8 `text/plain` attachment from a consistent read of the audit and current approved recommendations, including their cited observations. Use a filename based on the server-generated audit ID. Exclude pending and rejected items. A later review decision affects the next export. Display status, duration and request ID in local diagnostic logs without logging raw content.
+SQLite is the single source of truth for saved audits, recommendation review state, and review history. Express uses an explicit state machine after the AI call completes. A Mastra suspend/resume workflow would add persisted workflow runs and a second lifecycle for review state. Separating the phases makes reviews work across restarts, avoids waking an agent, and keeps SQLite transactions responsible for review integrity. This design does not provide durable AI execution if the process stops before the audit is saved.
 
-## Data and validation
+Use the `DatabaseSync` API bundled with Node `24.22.3`. Node classifies it as release candidate on this pinned version. It provides prepared statements, transactions and foreign keys without adding the native package and installation requirements of `better-sqlite3`. Synchronous operations fit the bounded single-user workload. [Node SQLite documentation](https://nodejs.org/download/release/v24.22.3/docs/api/sqlite.html) · [better-sqlite3 installation](https://github.com/WiseLibs/better-sqlite3#installation)
 
-Use two SQLite tables with foreign keys enabled. Store the bounded findings together as JSON with the audit. Use server-generated UUIDs, UTC ISO timestamps, and stable check keys as finding IDs.
+### Runtime compatibility
 
-| Record         | Fields                                                                                                                                                                      |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Audit          | `id`, `sourceUrl`, `finalUrl`, `createdAt`, `mode` (`live` or `fixture`), `metadata`, `findings`, `aiStatus` (`completed`, `skipped`, `failed`), nullable `aiErrorCode`     |
-| Finding        | `id`, `check`, `observed` (short server-generated observation, max 300 characters)                                                                                          |
-| Recommendation | `id`, `auditId`, `title`, `action`, `priority` (`high`, `medium`, `low`), `findingIds`, `status` (`pending`, `approved`, `rejected`), `revision` (starts at 1), `updatedAt` |
+Use a standard Node.js installation on Windows or Linux. `package.json` requires Node `>=24.22.3 <25` and npm `^11.0.0`. `.nvmrc` pins `24.22.3` as the baseline for local development and GitHub Actions. The dependency-free `check:runtime` command checks the Node version and whether `node:sqlite` is available before the app or test suites load it. The npm `dev`, `start`, `build`, and `test` commands run the check automatically. CI also runs it before `npm ci`. No project script requires `.tooling`.
 
-URLs stored and displayed in audit records omit queries and fragments. The Phase 3 model schema accepts up to five `actionId` and `findingId` pairs. Reject the entire batch for invalid or duplicate references or unsupported action relationships. Future persisted drafts can retain these IDs and the server-rendered recommendation. Reports use the stored observations. Reviewers assess whether the selected action is appropriate for the page.
+### Phase 4 verification
+
+Independent Windows verification initially ran with Node `22.12.0` and five Vitest suites failed with `No such built-in module: node:sqlite`. Upgrading the system installation to Node `24.22.3` and npm `11.19.1` resolved the failure. The independent check verified SQLite support, ran `npm ci` with zero known vulnerabilities reported, and passed the original 89 tests across 8 files. The project-local npm `11.21.3` had also passed that suite.
+
+The final system-runtime run passed lint, typecheck, build, formatting, and `git diff --check`. All 94 tests passed across 9 files, including five runtime checks covering the supported runtime, unsupported versions, and disabled SQLite.
+
+The following are manual observations from the Phase 4 browser verification. Development and production passed in mock mode, with no additional paid AI requests observed.
+
+- SQLite history persisted across server restarts. Both modes could open existing audits, and separate audits of the same URL kept independent review states.
+- `POST /api/audits` returned HTTP `201 Created`. New recommendations began Pending. Approval, rejection, and editing worked. Editing an approved recommendation returned it to Pending. The original and human-edited content remained separate, and review history and timestamps were preserved.
+- Markdown and JSON downloads worked, and Markdown rendered correctly. Both approved sections excluded pending and rejected recommendations and used the approved human edit where applicable. JSON preserved original, edited, and effective content. Markdown distinguished human-edited content from original mock recommendations.
+- The final JSON `approvedRecommendations` array contained exactly two entries, independently counted using PowerShell.
+
+| Recommendation                           | Status   | Human edited |
+| ---------------------------------------- | -------- | ------------ |
+| Write a page description                 | Approved | Yes          |
+| Check whether a canonical URL would help | Approved | No           |
+
+Reopening a reviewed recommendation and the no-approved export response are covered by automated API tests. Those specific browser actions were not reported in the manual observations. Linux execution and hosted CI were not independently verified in this pass.
+
+## Database and review integrity
+
+The listener opens `.data/audits.sqlite` relative to the repository root by default. Set the server-only `AUDIT_DB_PATH` to override the file location. Startup creates the parent directory and initializes schema version 1 transactionally using `PRAGMA user_version`. An unsupported schema version fails startup. The API returns safe errors for storage failures. Tests use in-memory databases and temporary files for reopen and rollback checks.
+
+| Table             | Stored fields and relationships                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `audits`          | UUID, submitted and final URLs with query and fragment removed, UTC creation time, extracted page snapshot, AI mode, model, status, metrics and optional error.                                              |
+| `findings`        | Keyed by audit UUID and stable check ID. Stores the deterministic finding and its evidence.                                                                                                                  |
+| `recommendations` | Recommendation instance UUID and an audit-scoped foreign key to its finding. Stores an immutable original and separately stores the optional current human title and action, state, revision and timestamps. |
+| `review_events`   | Append-only through the API. Keyed by recommendation UUID and revision. Records action, previous and next states, timestamp and edit text when applicable.                                                   |
+
+Prepared statements, foreign keys, SQLite constraints and Zod validation protect integrity. The database prevents updates to the original recommendation and its evidence reference. A write transaction saves the audit, findings, and recommendations together, including deterministic results when AI fails. Another write transaction updates a recommendation and appends its review event. Each mutation checks `expectedRevision` and increments the revision. Snapshot reads keep reports consistent with one committed set of review decisions.
+
+| Action       | Allowed state        | Result                                                                 |
+| ------------ | -------------------- | ---------------------------------------------------------------------- |
+| Create audit | New recommendation   | Pending, revision 1                                                    |
+| Approve      | Pending              | Approved, with review time                                             |
+| Reject       | Pending              | Rejected, with review time                                             |
+| Reopen       | Approved or rejected | Pending, current edit retained                                         |
+| Edit         | Any state            | Pending, current edit replaced and the old version retained in history |
 
 ## API contract
 
-`GET /api/health` is implemented in Phase 1. It returns `200` with JSON `{ "status": "ok" }` and `Cache-Control: no-store`. The response indicates that the HTTP app is running.
+All audit endpoints retain the local Host and Origin checks and send `Cache-Control: no-store`. Mutations require JSON and use a 16 KiB body limit. Audit list and per-recommendation history accept `limit` (default 20, maximum 50) and `offset` (default 0, maximum 1,000,000), with a nullable `nextOffset`. Invalid IDs, query parameters, and bodies return `400`. Unknown and cross-audit IDs return `404`. Stale or invalid transitions return `409`. The JSON error format is `{ error: { code, message, requestId } }`.
 
-`POST /api/audits` accepts `{ "url": "https://example.com/" }`. A successful transient analysis returns `200` with `{ page, findings, ai }`. Each finding has `checkId`, `status`, `severity`, `description`, and observed `evidence`. The `ai` object includes `mode`, `status` (`completed`, `skipped`, `failed`), `metrics`, and `recommendations`, with a safe `error` on failure. Findings remain available when `ai.status` is `failed`. Retrieval and request errors keep their existing HTTP statuses and `{ error: { code, message, requestId } }` envelope. Audit responses have `Cache-Control: no-store`. The persisted audit contracts below are planned.
+| Method and path                                                    | Response                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                                                  | `200` with `{ "status": "ok" }`.                                                                                                                                                                                                                                                                                          |
+| `POST /api/audits`                                                 | Accepts `{ url }`. Returns `201` and a `Location` header for a newly saved audit, including when only AI fails. The response retains `page`, `findings`, and `ai`, and adds `id`, `createdAt`, persisted `recommendations` and `review` counts. Retrieval failures retain their existing errors and do not save an audit. |
+| `GET /api/audits`                                                  | `200` with paginated audit summaries, including mode, AI status, and review counts.                                                                                                                                                                                                                                       |
+| `GET /api/audits/:auditId`                                         | `200` with the saved audit and current review state.                                                                                                                                                                                                                                                                      |
+| `PATCH /api/audits/:auditId/recommendations/:id`                   | Accepts `{ action, expectedRevision }` for approve, reject or reopen. Edit also requires `content: { title, action }` with trimmed lengths of 1–100 and 1–500 characters. Returns `200` with the updated audit.                                                                                                           |
+| `GET /api/audits/:auditId/recommendations/:id/history`             | `200` with newest-first review events.                                                                                                                                                                                                                                                                                    |
+| `GET /api/audits/:auditId/report?format=markdown` or `format=json` | `200` with an attachment or `409 NO_APPROVED_RECOMMENDATIONS` when nothing is approved.                                                                                                                                                                                                                                   |
 
-JSON mutation bodies use strict schemas and a 16 KiB parser limit. Return errors as `{ error: { code, message, requestId } }` with safe messages. Audit responses include `recommendations` and the audit fields above.
+Both reports use persisted data and include audit URLs, audit time, AI mode and model, relevant deterministic observations, approved recommendations, supporting evidence, and review and update times. The approved text uses the current human edit when present and keeps it distinguishable from the original. Mock recommendations are labeled as such. Markdown escapes untrusted text, and JSON carries structured provenance. Exports are read-only and do not write server-side report files.
 
-| Method and path                                  | Contract                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/audits`                               | `{ url }` in live mode or `{ fixture: "sample" }` when the server is configured for fixture mode. Return `201` and the audit, including partial success when only AI fails.                                                                                                                                                       |
-| `GET /api/audits/:auditId`                       | Return `200` and the saved audit or `404`.                                                                                                                                                                                                                                                                                        |
-| `PATCH /api/audits/:auditId/recommendations/:id` | Accept `{ decision: "approved" \| "rejected", expectedRevision }` or `{ title, action, expectedRevision }`. Return `200` and the updated record. Reject cross-audit IDs with `404` and stale revisions with `409`. Compare and increment revision atomically. An edit preserves evidence and priority and sets status to pending. |
-| `GET /api/audits/:auditId/report`                | Return `200` with a plain-text attachment, `404` for an unknown audit or `409 NO_APPROVED_RECOMMENDATIONS` when there is nothing to export.                                                                                                                                                                                       |
-
-Use `400` for malformed bodies and invalid or disallowed URLs, `413` for oversized requests, `415` for unsupported mutation media types, `429 AUDIT_BUSY`, `502 FETCH_FAILED` for DNS/upstream errors, oversized upstream responses or unsupported content, `504 FETCH_TIMEOUT`, and `500 INTERNAL_ERROR` for unexpected server failures. Set `Cache-Control: no-store` on audit APIs.
+Only creating a new audit invokes the retriever and recommendation service. Listing, reopening saved audits, reviewing, reading review history and exporting use local SQLite alone and incur no additional LLM usage.
 
 ## Security and operational limits
 

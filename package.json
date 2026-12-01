@@ -11,6 +11,11 @@
     "npm": "^11.0.0"
   },
   "scripts": {
+    "check:runtime": "node scripts/check-runtime.mjs",
+    "predev": "node scripts/check-runtime.mjs",
+    "prestart": "node scripts/check-runtime.mjs",
+    "prebuild": "node scripts/check-runtime.mjs",
+    "pretest": "node scripts/check-runtime.mjs",
     "dev": "tsc -b apps/api/tsconfig.build.json && concurrently --kill-others --names types,api,web \"tsc -b apps/api/tsconfig.build.json --watch --preserveWatchOutput\" \"node --watch --env-file-if-exists=.env apps/api/dist/index.js\" \"npm run dev --workspace @seo-auditor/web\"",
     "start": "node --env-file-if-exists=.env apps/api/dist/index.js",
     "build": "tsc -b apps/api/tsconfig.build.json && npm run build --workspace @seo-auditor/web",

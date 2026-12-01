@@ -109,3 +109,38 @@ summary {
   cursor: pointer;
   font-weight: 650;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.review-grid,
+.history-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: 0.75rem;
+}
+
+.review-editor {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 1rem;
+}
+
+.review-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 6rem;
+  resize: vertical;
+  border-radius: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #7a8b81;
+  font: inherit;
+}
+
+article .url-heading {
+  text-transform: none;
+}
