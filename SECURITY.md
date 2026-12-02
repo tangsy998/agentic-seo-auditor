@@ -4,6 +4,8 @@
 
 Agentic SEO Auditor is a local, single-user MVP. Keep the web and API listeners on loopback. Mock AI is the default. Operate the application under a trusted OS account and keep checkout files, credentials, SQLite data, and generated artifacts private.
 
+GitHub hosts the source and automated checks. The supported application deployment remains local and single-user. Hosted checks use fixtures and simulated providers without live AI credentials. [Publication and verification](docs/publication.md)
+
 ## Assets and trust boundaries
 
 | Boundary                             | Untrusted input                                          | Assets and controls                                                                                                                                       |

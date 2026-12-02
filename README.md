@@ -119,7 +119,9 @@ npm run eval
 | Historical Phase 5 live evaluation | 12 successful fixture cases, 9 AI completions, 3 skips, and 13/13 grounded recommendations                        |
 | Dependency audit                   | Full and runtime-only npm audits reported zero vulnerabilities following Phase 6 remediation                      |
 
-The historical live run used one repetition per fixture. The [evaluation report summary](docs/evaluation.md) gives the scoring policy, token and cost observations, and provenance. Hosted GitHub Actions and Linux execution remain unverified.
+The historical live run used one repetition per fixture. The [evaluation report summary](docs/evaluation.md) gives the scoring policy, token and cost observations, and provenance.
+
+[Checks #1](https://github.com/tangsy998/agentic-seo-auditor/actions) passed at commit `438f37b` on Ubuntu 26.04.1 LTS. The hosted run passed the runtime check, all 120 tests across 10 files, and offline evaluation. The operator verified the browser workflow separately on Windows. Hosted CI used fixtures and simulated providers.
 
 ## Security and publication
 
@@ -129,7 +131,7 @@ The app binds to loopback. Retrieval checks DNS and redirects, pins validated pu
 - [Demo and screenshot walkthrough](docs/demo.md)
 - [Evaluation and historical results](docs/evaluation.md)
 - [Portfolio and interview notes](docs/portfolio.md)
-- [Publication checklist](docs/publication.md)
+- [Publication and hosted verification](docs/publication.md)
 - [Project specification](PROJECT.md) · [Implementation plan](PLAN.md)
 
 ## MIT License

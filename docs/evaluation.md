@@ -34,9 +34,13 @@ npm run eval:live -- --allow-live --case title --max-cases 1 --max-requests 3 --
 
 The runner reserves request and budget headroom before each audit and stops before further audits if reported cost is unavailable. Live command success means the reports were written. Check `liveOutcome` and individual AI statuses for the execution result. Budgets are estimates and do not guarantee a hard billing ceiling.
 
+## Hosted offline verification
+
+Checks #1 passed offline acceptance at published commit `438f37b` on Ubuntu 26.04.1 LTS. The `seo-fixtures-v1` run matched findings exactly in all 12 mock cases and all 13 simulated provider scenarios. All 12 expected simulated failures occurred, with zero unexpected execution outcomes. GitHub Actions ran no live AI evaluation. [Hosted workflow results](publication.md#hosted-linux-verification)
+
 ## Verified historical results
 
-The following results were obtained in Phase 5 and cross-checked against saved local JSON reports during Phase 7. Both reports recorded Phase 4 Git HEAD `1b04081` while the Phase 5 implementation was uncommitted. That HEAD identifies the base commit only. The raw reports remain local.
+The following results were obtained in Phase 5 and cross-checked against saved local JSON reports during Phase 7. Both reports recorded Phase 4 Git HEAD `1b04081` while the Phase 5 implementation was uncommitted. That original development HEAD identifies the base commit only. The raw reports remain local.
 
 | Phase 5 offline        | Result                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------- |
