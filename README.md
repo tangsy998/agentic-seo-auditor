@@ -1,125 +1,133 @@
 # Agentic SEO Auditor
 
-Agentic SEO Auditor is a portfolio project for auditing one public webpage and turning deterministic findings into evidence-linked recommendations a person can review and export.
+Audit one public webpage, see the HTML evidence behind each finding, and review proposed actions before exporting them. Agentic SEO Auditor is a local, single-user full-stack TypeScript project with mock AI enabled by default.
 
-**Status** — Phase 6 hardens browser access and provider limits. Saved audits, human review, reports, and offline evaluation remain available. Mock AI mode is the default. [Security policy](SECURITY.md) · [Phase 6 review](docs/security-review.md)
+## What it does
 
-## Run locally
+- Retrieves bounded static HTML and reports six deterministic SEO checks with evidence.
+- Uses Mastra to inspect the current audit through scoped, read-only tools. In live mode, OpenRouter selects actions from a server-owned catalog. The server validates the structured response and its evidence references.
+- Saves audits and transactional review history in SQLite. Reviewers can approve, reject, reopen, or edit recommendations.
+- Exports approved recommendations and supporting evidence as Markdown or JSON.
 
-Use Node.js `24.22.3` or a newer release in the Node 24 line, and npm 11. `.nvmrc` pins `24.22.3` for reproducible setup and GitHub Actions. No specific npm patch is required. From the repository root:
+Deterministic checks make observations reproducible. The agent uses context to select and prioritize possible actions, while human review controls what appears in the report. Missing canonical metadata or multiple H1 headings can warrant review depending on the page. The auditor does not predict rankings or publish changes to a website.
 
-```sh
-npm ci
-npm run dev
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["React + TypeScript"] --> API["Express REST API"]
+    UI -.-> ZOD["Shared Zod contracts"]
+    API -.-> ZOD
+    API --> CHECKS["Pinned retrieval → Cheerio → SEO checks"]
+    CHECKS --> AI["Mock selector or Mastra agent"]
+    AI -.-> OR["OpenRouter in live mode"]
+    AI --> SAVE["Validate and save audit"]
+    SAVE --> DB[("SQLite")]
+    API --> REVIEW["Review and approved-only export"]
+    REVIEW --> DB
 ```
 
-Open <http://127.0.0.1:5173>. Vite proxies `/api` to Express at `127.0.0.1:3000`. The default setup needs no environment file or API key. To change the API port, copy `.env.example` to `.env` in the repository root and edit `PORT` before starting the app.
+The workflow is **submit URL → inspect findings → review recommendations → export approved actions**. React renders evidence as text. Express owns retrieval, validation, the recommendation catalog, and persistence. Zod schemas in the shared package define the API contracts. The offline CLI evaluates the same pipeline on checked-in fixtures.
 
-To run the built app, use `npm run build` followed by `npm start`, then open <http://127.0.0.1:3000> (or the configured API port). Express serves both the built frontend and API.
+| Path                                               | Responsibility                                                                                      |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `apps/web`                                         | React UI and Vite development proxy                                                                 |
+| `apps/api/src`                                     | Express API, SSRF-aware retrieval, Cheerio extraction, Mastra/OpenRouter, SQLite and evaluation CLI |
+| `apps/api/test` and `apps/api/evaluation/fixtures` | Vitest and Supertest coverage, HTML fixtures, and simulated provider cases                          |
+| `packages/shared`                                  | Zod schemas and inferred TypeScript types                                                           |
+| `docs`                                             | Architecture, evaluation, demo, security review, and portfolio material                             |
 
-### Check your runtime on Windows
+## Quick start
 
-Run these commands in the PowerShell session you use to start the project.
+Install Node.js `24.22.3` or a newer Node 24 release and npm 11. The exact Node version for CI is pinned in `.nvmrc`. Run from the repository root.
+
+**Windows PowerShell**
 
 ```powershell
 Get-Command node, npm.cmd | Select-Object Name, Source
 node --version
-node -p "process.execPath"
 npm.cmd --version
-npm.cmd run check:runtime
+npm.cmd ci
+$env:AI_MODE = "mock"
+$env:AUDIT_DB_PATH = Join-Path ([System.IO.Path]::GetTempPath()) ("seo-auditor-" + [guid]::NewGuid() + ".sqlite")
+npm.cmd run dev
 ```
 
-Node `22.12.0` previously caused five Vitest suites to fail because `node:sqlite` was unavailable. Select Node `24.22.3` or newer within Node 24, open a fresh terminal if needed, verify the executable path, and run `npm ci` again. The runtime check runs before `dev`, `start`, `build`, and `test`. The system Node installation is sufficient. No project script depends on `.tooling`.
-
-### Local SQLite storage
-
-On first start, the API creates `.data/audits.sqlite` and initializes schema version 1. Set `AUDIT_DB_PATH` on the server to use another file. Relative paths resolve from the process working directory. The project’s start commands run from the repository root. SQLite is bundled with the pinned Node version. Tests use independent in-memory or temporary databases.
-
-The database keeps page excerpts, findings, and human edits on disk in plain text. This MVP is designed for one local reviewer and has no authentication or automatic retention. The default database directory, SQLite sidecars, and generated report names are ignored by Git.
-
-### Manually test review and export
-
-1. Start in mock mode. For an isolated PowerShell session, set `$env:AI_MODE = "mock"` and `$env:AUDIT_DB_PATH = ".data/phase4-demo.sqlite"`, then run `npm run dev`. Open <http://127.0.0.1:5173>.
-2. Analyze `https://example.com/` or another public URL with an issue or review finding. Check that the audit appears in **Audit history** and recommendations start pending. The new audit fetches the target webpage and mock mode makes zero model calls.
-3. Approve one recommendation, reject another, and leave a third pending if available. Edit the approved recommendation and verify that it returns to pending and retains its original text and evidence. Reapprove the edit. Open **Review history** to inspect the timestamps and state changes. Use **Reopen for review** on a rejected item to return it to pending.
-4. Download both formats. Check that only approved recommendations appear in the approved section and that the approved human edit appears with its evidence. With zero approvals, the download buttons are disabled and explain how to enable export.
-5. Refresh or restart the app with the same database path. Open the audit from **Audit history** and verify that its state, evidence, and AI metrics persist. Reading, reviewing, and exporting a saved audit make no additional webpage or LLM calls.
-
-### Verify mock mode in a browser
-
-1. Ensure `AI_MODE` is unset or `mock`, then start the app. Enter `https://example.com/` and click **Analyze**. Mock mode still retrieves the public HTML. Check the loading message, then the final URL, HTTP status, metadata, and six findings.
-2. Expand **Headings**, **Images**, **Internal links**, **External links**, **Robots directives**, and **Visible text excerpt**. Site content can change. An **Issue** identifies an observed omission. A **Review** item needs context. These checks do not measure Google rankings. [Google SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
-3. Check **AI recommendations** for **Mock mode**, the cited findings, and zero model calls in **AI execution metrics**. An all-pass page skips the recommendation step. Use a public page with an issue or review finding to exercise recommendation generation.
-4. Enter `http://127.0.0.1/` and click **Analyze**. Check that the previous results clear and the page shows a blocked-destination error.
-
-The audit supports UTF-8, uncompressed HTML from public IPv4-accessible hosts on standard HTTP(S) ports. It follows at most two redirects, retrieves up to 1 MiB within 10 seconds, and runs one audit at a time. It inspects static HTML and never visits the links or images it lists.
-
-### Configure AI
-
-Set these server-side variables in your shell or a local, Git-ignored root `.env`. Keep the API key out of `VITE_*` variables.
-
-| Variable               | Default                        | Purpose                                                                                                                                   |
-| ---------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `AI_MODE`              | `mock`                         | `mock` generates local recommendations. `live` explicitly enables OpenRouter.                                                             |
-| `OPENROUTER_API_KEY`   | Empty                          | Required only in `live`. Set a private OpenRouter key.                                                                                    |
-| `OPENROUTER_MODEL`     | `google/gemini-3.1-flash-lite` | A concrete model ID with tool calling and native structured output.                                                                       |
-| `AI_MAX_STEPS`         | `3`                            | Total OpenRouter requests (2–5). One is reserved for structured output. Successful tool reads are capped at three times this value.       |
-| `AI_MAX_OUTPUT_TOKENS` | `1200`                         | Total requested output-token allowance (300–2,400). Each call gets the allowance divided by the step limit, rounded down.                 |
-| `AI_MAX_INPUT_BYTES`   | `49152`                        | Cumulative serialized request size (8,192–131,072 bytes) across all calls. Includes messages, tool results, schemas and request overhead. |
-| `AI_TIMEOUT_MS`        | `20000`                        | AI deadline in milliseconds (1,000–25,000), separate from HTML retrieval.                                                                 |
-
-### Manually test live mode
-
-Live mode can incur charges and sends bounded page observations to OpenRouter. Set `AI_MODE=live` and `OPENROUTER_API_KEY` in your local `.env` or shell, then restart the server. Use a public URL with an issue or review finding. Confirm that the UI shows **Live AI mode**, the chosen model, evidence-linked recommendations, and usage metrics when reported. To exercise a configuration error without making a request, start in live mode with the key unset or blank and verify that deterministic findings remain visible alongside the AI error. Restore `AI_MODE=mock` when finished.
-
-The integration makes no automatic retries or model fallbacks. It requires OpenRouter to route to an endpoint that supports the request parameters and rejects provider fallback. The request-byte cap bounds context across steps but does not predict exact tokenization or set a dollar ceiling. Token totals and cost appear only when OpenRouter reports them for every request in the run. A timeout cannot undo usage already processed by the provider.
-
-## Evaluate the pipeline
-
-Run the full evaluation with the standard Node and npm installation.
+**POSIX shell**
 
 ```sh
+node --version
+npm --version
+npm ci
+export AI_MODE=mock
+export AUDIT_DB_PATH="$(mktemp -d)/audits.sqlite"
+npm run dev
+```
+
+Open <http://127.0.0.1:5173> and audit a public page such as `https://example.com/`. Mock mode requires no AI credentials or paid requests. It still fetches the target webpage. Keep the same database path when restarting to reopen a saved audit. The [demo walkthrough](docs/demo.md) covers review, exports, and capture-ready states.
+
+For the built application, run `npm run build` and `npm start` with the same mock settings. Open <http://127.0.0.1:3000> or use the configured API port. The fully offline fixture workflow is `npm run eval`.
+
+### Configuration and optional live AI
+
+Defaults work without a configuration file. Set overrides in the current shell or a local `.env` using `.env.example` as a template. Keep the real key server-side.
+
+| Variable               | Default                        | Purpose                                                              |
+| ---------------------- | ------------------------------ | -------------------------------------------------------------------- |
+| `PORT`                 | `3000`                         | Loopback API port and Vite proxy target                              |
+| `AUDIT_DB_PATH`        | `.data/audits.sqlite`          | Local SQLite path, relative to the working directory if not absolute |
+| `AI_MODE`              | `mock`                         | Use `live` only for an intentional provider run                      |
+| `OPENROUTER_API_KEY`   | Empty                          | Private shell or local environment value required for live mode      |
+| `OPENROUTER_MODEL`     | `google/gemini-3.1-flash-lite` | Concrete OpenRouter model ID supporting tools and structured output  |
+| `AI_MAX_STEPS`         | `3`                            | Maximum requests per audit, from 2 to 5                              |
+| `AI_MAX_OUTPUT_TOKENS` | `1200`                         | Requested output-token budget across steps, from 300 to 2,400        |
+| `AI_MAX_INPUT_BYTES`   | `49152`                        | Cumulative request bytes, from 8,192 to 131,072                      |
+| `AI_TIMEOUT_MS`        | `20000`                        | AI deadline, from 1,000 to 25,000 milliseconds                       |
+
+To intentionally use live AI, set `AI_MODE=live`, supply a private `OPENROUTER_API_KEY`, and restart. Live audits can incur charges and send bounded observations to the provider. Restore mock mode for demonstrations. Live evaluation additionally requires an explicit flag and case, request, repetition, and budget limits. [Evaluation commands and controls](docs/evaluation.md)
+
+## Project in action
+
+**Deterministic SEO findings.** Six checks show the observed values and distinguish omissions from contextual review items.
+
+![Six deterministic SEO findings for Example Domain, including missing description and canonical evidence](docs/screenshots/01-seo-findings.webp)
+
+**Human review in mock mode.** The approved edit, original mock recommendation, supporting finding, and review history remain visible together.
+
+![Human-edited recommendation with the original mock wording and a timestamped approval and edit history](docs/screenshots/03-human-review.webp)
+
+**Historical Phase 5 live evaluation.** One repetition across 12 curated fixtures, separate from the mock-mode browser walkthrough and offline acceptance checks.
+
+![Historical live evaluation report with fixture outcomes, grounding, latency, token usage, and provider-reported cost](docs/screenshots/05-evaluation-results.webp)
+
+## Verification
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run format:check
+git diff --check
 npm run eval
 ```
 
-The command runs 12 curated local HTML cases in mock mode and 13 simulated provider scenarios. It uses no external webpages, credentials, or audit database. Markdown and JSON reports are written to the Git-ignored `.evaluation/` directory. Exit code `1` indicates a failed offline acceptance criterion. Exit code `2` indicates a setup or argument error. The full default run passed all offline criteria. [Dataset, scoring, and verification details](PROJECT.md#phase-5-evaluation)
+| Evidence                           | Verified result                                                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Local regression baseline          | 120 tests across 10 files                                                                                         |
+| Offline evaluation                 | 12 fixtures and 13 simulated provider scenarios passed all acceptance criteria, with zero outbound fetch attempts |
+| Historical Phase 5 live evaluation | 12 successful fixture cases, 9 AI completions, 3 skips, and 13/13 grounded recommendations                        |
+| Dependency audit                   | Full and runtime-only npm audits reported zero vulnerabilities following Phase 6 remediation                      |
 
-Use `--mode mock` or `--mode simulated` to run one section. Repeat `--case` to pick fixture cases in mock mode, use `--repetitions` (1–5) to repeat the run, and use `--out` to change the report directory. In PowerShell, `npm.cmd` works if the PowerShell execution policy blocks `npm.ps1`.
+The historical live run used one repetition per fixture. The [evaluation report summary](docs/evaluation.md) gives the scoring policy, token and cost observations, and provenance. Hosted GitHub Actions and Linux execution remain unverified.
 
-```sh
-npm run eval -- --mode mock --case title --case decorative
-```
+## Security and publication
 
-### Optional live experiment
+The app binds to loopback. Retrieval checks DNS and redirects, pins validated public IPv4 destinations, maintains TLS certificate verification, and bounds size and time. The agent has read-only audit tools and restricted output. Local storage is plaintext and trusts the operator's OS account. Public application deployment is outside the supported scope. [Security policy](SECURITY.md) · [Security review](docs/security-review.md)
 
-The recorded December 1, 2026 live run used Gemini 3.1 Flash Lite through OpenRouter, with one repetition per local fixture. It recorded 9 AI completions, 3 skips, no failures, and 13 grounded recommendations at $0.00343675 in provider-reported cost. This small, curated run does not establish general accuracy or prompt-injection immunity. [Recorded live results and limitations](PROJECT.md#recorded-live-evaluation)
-
-Each new live run requires separate authorization and can incur charges. After authorizing a run, provide `OPENROUTER_API_KEY` in the current shell. Select one fixture and supply the explicit case, request, repetition, and USD limits. `AI_MODE=live` alone does not authorize evaluation.
-
-```sh
-npm run eval:live -- --allow-live --case title --max-cases 1 --max-requests 3 --max-repetitions 1 --budget-usd 0.01 --estimated-request-usd 0.003
-```
-
-The dollar amounts are illustrative. Set `--estimated-request-usd` from a conservative upper estimate for one request using the selected model's rates and configured input and output limits. The runner reserves the worst-case request count for the next audit, runs sequentially, and stops before further audits if provider cost data is missing after a request. The estimate and provider-reported cost are recorded separately. OpenRouter credit controls are separate from the runner's application-side estimate. Never pass a key as a CLI argument.
-
-New reports include `gitDirty` and `liveOutcome`. `gitDirty` records tracked or unignored changes at run start and is `null` if Git status is unavailable. For live runs, the outcome distinguishes incomplete runs, completed runs with failures, and completed runs without failures. A successful live CLI exit still indicates that reports were written. Offline acceptance and exit codes retain their existing meaning.
-
-## Workspace and checks
-
-Phase 6 verification passed 120 tests and the offline evaluation after the lockfile update to `cross-spawn@7.1.2`. Full and runtime-only npm audits each reported zero vulnerabilities. The operator verified production behavior and response headers on loopback. Public deployment remains outside the supported scope. [Phase 6 verification](docs/security-review.md#results)
-
-Phase 4's browser checks passed in both development and production using mock AI. The final report contained two approved recommendations, one of which was human-edited. The Windows system-runtime checks passed with Node `24.22.3` and npm `11.19.1`, including 94 tests across 9 files. [Phase 4 verification](PROJECT.md#phase-4-verification)
-
-Phase 3 verification passed 80 tests across 6 files, plus lint, typecheck, build, and formatting. Mock mode passed browser verification. Two individual live audits of `https://example.com` each returned six deterministic findings and three recommendations. The missing-credential test preserved the findings and showed an AI failure without mock fallback. [Manual observations and metrics](PROJECT.md#phase-3-verification)
-
-- `apps/web` owns the audit, history, review and export interface and the Vite development proxy.
-- `apps/api` owns retrieval, deterministic checks, AI integration, SQLite persistence and report formatting.
-- `packages/shared` exports the audit, review, history, report and error contracts as Zod schemas and inferred TypeScript types.
-
-Run `npm test` for the Vitest/Supertest suite. Tests use fixture HTML and mock execution. The Mastra/OpenRouter compatibility tests run the SDKs against a fake HTTP transport. The suite requires no provider credentials, external websites, or paid calls. Run `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run format:check` for the remaining checks. GitHub Actions runs the checks on pushes and pull requests.
-
-The [API contract](PROJECT.md#api-contract) describes the persisted endpoints and review transitions. The offline end-to-end demo and CI artifact packaging remain tracked in the implementation plan.
-
-- [Project specification](PROJECT.md)
-- [Implementation plan](PLAN.md)
-- [Repository instructions](AGENTS.md)
+- [Architecture and trade-offs](docs/architecture.md)
+- [Demo and screenshot walkthrough](docs/demo.md)
+- [Evaluation and historical results](docs/evaluation.md)
+- [Portfolio and interview notes](docs/portfolio.md)
+- [Publication checklist and license decision](docs/publication.md)
+- [Project specification](PROJECT.md) · [Implementation plan](PLAN.md)

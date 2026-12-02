@@ -179,6 +179,10 @@ The dataset is small and manually curated. One live repetition per fixture canno
 
 ## MVP acceptance and limitations
 
+### Portfolio handoff
+
+Phase 7 packages the completed local MVP for repository review and operator-directed source publication. It adds no application features. The operator verified mock webpage analysis, recommendation approval and rejection, and the transition from Approved to Pending after editing. The original mock recommendation, review events, and saved audit history remained available. The [demo](docs/demo.md) includes six genuine captures and an isolated mock database walkthrough. The [architecture](docs/architecture.md) describes the shipped workflow, and the [evaluation guide](docs/evaluation.md) separates offline checks from the historical Phase 5 live run. The [publication checklist](docs/publication.md) tracks license selection, GitHub publication, and hosted and Linux verification. Public application deployment remains outside scope.
+
 - A permitted public URL yields metadata and deterministic findings. Disallowed targets and redirect hops are blocked before a connection, and limits produce typed errors.
 - A live agent call demonstrates evidence lookup and valid proposals, and provider failure or invalid output leaves findings visible with no drafts. A fixture run reproduces review and export offline with no API key after dependency installation.
 - Review decisions persist across restart. Edited items need reapproval, stale updates fail, and the report contains exactly the current approved set and its evidence.
