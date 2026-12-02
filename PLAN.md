@@ -32,6 +32,8 @@ If time tightens, keep the review flow, validation, retrieval controls and offli
 
 ## Progress log
 
+- Publication preparation records the MIT license decision and expands credential ignore rules. The local Git email is configured for GitHub noreply. Historical author and committer addresses remain unchanged pending approval of the [identity rewrite](docs/publication.md#proposed-history-rewrite).
+
 - Phase 1 verified locally on Windows with Node `24.22.3` and npm `11.21.3`. `npm ci --offline --cache .npm-cache --engine-strict`, `npm run format:check`, `npm run lint`, `npm run typecheck`, and `npm run build` passed. `npm test` passed both Supertest cases in one file.
 - HTTP smoke checks passed for `npm run dev` through the Vite proxy and `npm start` through Express. Both served the frontend and returned `200` with `{ "status": "ok" }` from the health route. GitHub Actions is configured. The hosted workflow and browser rendering have yet to be verified.
 - Confirmed Phase 1 is committed as `2c48171` and re-ran its baseline typecheck and two tests. Phase 2 implements an in-memory audit, secure public retrieval, static extraction, deterministic checks and a React audit form. Fixture-backed HTTP smoke checks passed through both the Vite proxy and Express static serving. Live upstream retrieval and browser rendering remain manual checks.

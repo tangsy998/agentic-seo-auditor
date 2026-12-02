@@ -129,5 +129,9 @@ The app binds to loopback. Retrieval checks DNS and redirects, pins validated pu
 - [Demo and screenshot walkthrough](docs/demo.md)
 - [Evaluation and historical results](docs/evaluation.md)
 - [Portfolio and interview notes](docs/portfolio.md)
-- [Publication checklist and license decision](docs/publication.md)
+- [Publication checklist](docs/publication.md)
 - [Project specification](PROJECT.md) · [Implementation plan](PLAN.md)
+
+## MIT License
+
+Agentic SEO Auditor is released under the [MIT License](LICENSE).

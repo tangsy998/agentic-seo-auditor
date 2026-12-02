@@ -5,6 +5,13 @@ coverage/
 .env
 .env.*
 !.env.example
+.credentials/
+credentials.json
+credentials.local.json
+*.pem
+*.key
+*.p12
+*.pfx
 .npm-cache/
 .tooling/
 *.log
