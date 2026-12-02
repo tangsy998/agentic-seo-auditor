@@ -2,7 +2,7 @@
 
 Agentic SEO Auditor is a portfolio project for auditing one public webpage and turning deterministic findings into evidence-linked recommendations a person can review and export.
 
-**Status** — Phase 4 is implemented and manually verified in development and production. It adds saved audits, human review, and approved-only Markdown and JSON reports. Mock AI mode is the default.
+**Status** — Phase 5 adds offline evaluation for the SEO and recommendation pipeline. Phase 4 saved audits, human review, and report exports remain available. Mock AI mode is the default.
 
 ## Run locally
 
@@ -73,6 +73,34 @@ Set these server-side variables in your shell or a local, Git-ignored root `.env
 Live mode can incur charges and sends bounded page observations to OpenRouter. Set `AI_MODE=live` and `OPENROUTER_API_KEY` in your local `.env` or shell, then restart the server. Use a public URL with an issue or review finding. Confirm that the UI shows **Live AI mode**, the chosen model, evidence-linked recommendations, and usage metrics when reported. To exercise a configuration error without making a request, start in live mode with the key unset or blank and verify that deterministic findings remain visible alongside the AI error. Restore `AI_MODE=mock` when finished.
 
 The integration makes no automatic retries or model fallbacks. It requires OpenRouter to route to an endpoint that supports the request parameters and rejects provider fallback. The request-byte cap bounds context across steps but does not predict exact tokenization or set a dollar ceiling. Token totals and cost appear only when OpenRouter reports them for every request in the run. A timeout cannot undo usage already processed by the provider.
+
+## Evaluate the pipeline
+
+Run the full evaluation with the standard Node and npm installation.
+
+```sh
+npm run eval
+```
+
+The command runs 12 curated local HTML cases in mock mode and 13 simulated provider scenarios. It uses no external webpages, credentials, or audit database. Markdown and JSON reports are written to the Git-ignored `.evaluation/` directory. Exit code `1` indicates a failed offline acceptance criterion. Exit code `2` indicates a setup or argument error. The full default run passed all offline criteria. [Dataset, scoring, and verification details](PROJECT.md#phase-5-evaluation)
+
+Use `--mode mock` or `--mode simulated` to run one section. Repeat `--case` to pick fixture cases in mock mode, use `--repetitions` (1–5) to repeat the run, and use `--out` to change the report directory. In PowerShell, `npm.cmd` works if the PowerShell execution policy blocks `npm.ps1`.
+
+```sh
+npm run eval -- --mode mock --case title --case decorative
+```
+
+### Optional live experiment
+
+The recorded December 1, 2026 live run used Gemini 3.1 Flash Lite through OpenRouter, with one repetition per local fixture. It recorded 9 AI completions, 3 skips, no failures, and 13 grounded recommendations at $0.00343675 in provider-reported cost. This small, curated run does not establish general accuracy or prompt-injection immunity. [Recorded live results and limitations](PROJECT.md#recorded-live-evaluation)
+
+Each new live run requires separate authorization and can incur charges. After authorizing a run, provide `OPENROUTER_API_KEY` in the current shell. Select one fixture and supply the explicit case, request, repetition, and USD limits. `AI_MODE=live` alone does not authorize evaluation.
+
+```sh
+npm run eval:live -- --allow-live --case title --max-cases 1 --max-requests 3 --max-repetitions 1 --budget-usd 0.01 --estimated-request-usd 0.003
+```
+
+The dollar amounts are illustrative. Set `--estimated-request-usd` from a conservative upper estimate for one request using the selected model's rates and configured input and output limits. The runner reserves the worst-case request count for the next audit, runs sequentially, and stops before further audits if provider cost data is missing after a request. The estimate and provider-reported cost are recorded separately. OpenRouter credit controls are separate from the runner's application-side estimate. Never pass a key as a CLI argument.
 
 ## Workspace and checks
 

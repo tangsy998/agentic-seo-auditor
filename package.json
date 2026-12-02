@@ -22,6 +22,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -b packages/shared && tsc -p apps/api && tsc -p apps/web",
     "test": "tsc -b packages/shared && vitest run",
+    "eval": "node scripts/check-runtime.mjs && tsc -b apps/api/tsconfig.build.json && node apps/api/dist/evaluation/cli.js offline",
+    "eval:live": "node scripts/check-runtime.mjs && tsc -b apps/api/tsconfig.build.json && node apps/api/dist/evaluation/cli.js live",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
