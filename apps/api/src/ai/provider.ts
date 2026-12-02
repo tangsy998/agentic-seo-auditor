@@ -7,6 +7,7 @@ import type { AiMetrics } from "@seo-auditor/shared";
 import { AiFailure } from "./failure.js";
 
 const endpoint = "https://openrouter.ai/api/v1/chat/completions";
+const maxResponseBytes = 1024 * 1024;
 
 export function createProvider(
   config: AiConfig,
@@ -88,7 +89,23 @@ export function createProvider(
         void response.body?.cancel().catch(() => undefined);
         stop(new AiFailure("AI_PROVIDER_FAILURE"));
       }
-      return response;
+      if (!response.body) return response;
+      let responseBytes = 0;
+      const body = response.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, stream) {
+            responseBytes += chunk.byteLength;
+            if (responseBytes > maxResponseBytes)
+              stop(new AiFailure("AI_LIMIT"));
+            stream.enqueue(chunk);
+          },
+        }),
+      );
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
     },
   });
 

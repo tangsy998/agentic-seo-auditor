@@ -253,9 +253,9 @@ function aggregate(
   };
 }
 
-function gitCommit() {
+function gitValue(args: string[]) {
   try {
-    return execFileSync("git", ["rev-parse", "HEAD"], {
+    return execFileSync("git", args, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
@@ -269,6 +269,12 @@ export async function runEvaluation(
   env: NodeJS.ProcessEnv = {},
   transport: typeof fetch = fetch,
 ) {
+  const gitCommit = gitValue(["rev-parse", "HEAD"]);
+  const gitStatus = gitValue([
+    "status",
+    "--porcelain",
+    "--untracked-files=normal",
+  ]);
   const cases = selectCases(options.caseIds);
   const mock: CaseResult[] = [],
     simulated: SimulatedResult[] = [],
@@ -387,11 +393,23 @@ export async function runEvaluation(
     runId: randomUUID(),
     timestamp: new Date().toISOString(),
     datasetVersion: dataset.version,
-    gitCommit: gitCommit(),
+    gitCommit,
+    gitDirty: gitStatus === null ? null : gitStatus.length > 0,
     mode: budget ? "live" : options.mode === "all" ? "offline" : options.mode,
     model,
     selectedCases: options.mode === "simulated" ? 1 : cases.length,
     executedCases: available.length,
+    liveOutcome: budget
+      ? {
+          plannedCases: cases.length * options.repetitions,
+          status:
+            live.length < cases.length * options.repetitions
+              ? "incomplete"
+              : live.some((item) => item.aiStatus === "failed")
+                ? "completed-with-failures"
+                : "completed",
+        }
+      : null,
     repetitions: options.repetitions,
     acceptance,
     passed:

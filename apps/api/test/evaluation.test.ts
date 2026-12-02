@@ -177,6 +177,8 @@ describe("offline runner and reports", () => {
         model: null,
       });
       expect(fetch).not.toHaveBeenCalled();
+      expect([true, false, null]).toContain(output.gitDirty);
+      expect(output.liveOutcome).toBeNull();
       const [mock, simulated] = output.sections;
       expect(mock.aggregate).toMatchObject({
         cases: 12,
@@ -294,6 +296,7 @@ describe("live authorization and budget controls", () => {
     expect(output).toMatchObject({
       mode: "live",
       passed: null,
+      liveOutcome: { status: "incomplete", plannedCases: 2 },
       budget: {
         requests: 1,
         stopReason: expect.stringContaining("unavailable"),
@@ -304,5 +307,8 @@ describe("live authorization and budget controls", () => {
       deterministicPreserved: true,
       actual: { recommendations: [] },
     });
+    expect(markdown(output)).toContain(
+      "Live outcome: incomplete (1/2 planned cases)",
+    );
   });
 });

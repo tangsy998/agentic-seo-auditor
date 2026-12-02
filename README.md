@@ -2,7 +2,7 @@
 
 Agentic SEO Auditor is a portfolio project for auditing one public webpage and turning deterministic findings into evidence-linked recommendations a person can review and export.
 
-**Status** — Phase 5 adds offline evaluation for the SEO and recommendation pipeline. Phase 4 saved audits, human review, and report exports remain available. Mock AI mode is the default.
+**Status** — Phase 6 hardens browser access and provider limits. Saved audits, human review, reports, and offline evaluation remain available. Mock AI mode is the default. [Security policy](SECURITY.md) · [Phase 6 review](docs/security-review.md)
 
 ## Run locally
 
@@ -102,7 +102,11 @@ npm run eval:live -- --allow-live --case title --max-cases 1 --max-requests 3 --
 
 The dollar amounts are illustrative. Set `--estimated-request-usd` from a conservative upper estimate for one request using the selected model's rates and configured input and output limits. The runner reserves the worst-case request count for the next audit, runs sequentially, and stops before further audits if provider cost data is missing after a request. The estimate and provider-reported cost are recorded separately. OpenRouter credit controls are separate from the runner's application-side estimate. Never pass a key as a CLI argument.
 
+New reports include `gitDirty` and `liveOutcome`. `gitDirty` records tracked or unignored changes at run start and is `null` if Git status is unavailable. For live runs, the outcome distinguishes incomplete runs, completed runs with failures, and completed runs without failures. A successful live CLI exit still indicates that reports were written. Offline acceptance and exit codes retain their existing meaning.
+
 ## Workspace and checks
+
+Phase 6 verification passed 120 tests and the offline evaluation after the lockfile update to `cross-spawn@7.1.2`. Full and runtime-only npm audits each reported zero vulnerabilities. The operator verified production behavior and response headers on loopback. Public deployment remains outside the supported scope. [Phase 6 verification](docs/security-review.md#results)
 
 Phase 4's browser checks passed in both development and production using mock AI. The final report contained two approved recommendations, one of which was human-edited. The Windows system-runtime checks passed with Node `24.22.3` and npm `11.19.1`, including 94 tests across 9 files. [Phase 4 verification](PROJECT.md#phase-4-verification)
 

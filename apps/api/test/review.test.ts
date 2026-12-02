@@ -55,6 +55,35 @@ async function review(path: string, body: ReviewRequest) {
 }
 
 describe("saved audit and review API", () => {
+  it.each(["cross-site", "same-site"])(
+    "blocks %s browser reads without an Origin header",
+    async (site) => {
+      await api.get("/api/audits").set("Sec-Fetch-Site", site).expect(403);
+      expect(fetchPage).not.toHaveBeenCalled();
+      expect(recommend).not.toHaveBeenCalled();
+    },
+  );
+
+  it("allows local access and supplies browser hardening headers", async () => {
+    await api
+      .get("/api/audits")
+      .set("Sec-Fetch-Site", "same-origin")
+      .expect(200);
+    await api.get("/api/audits").set("Sec-Fetch-Site", "none").expect(200);
+    await api
+      .get("/api/health")
+      .expect(200)
+      .expect("X-Frame-Options", "DENY")
+      .expect("Content-Security-Policy", /frame-ancestors 'none'/)
+      .expect("X-Content-Type-Options", "nosniff")
+      .expect("Referrer-Policy", "no-referrer");
+  });
+
+  it("returns a sanitized 400 for malformed percent encoding in an audit ID", async () => {
+    const result = await api.get("/api/audits/%E0%A4%A").expect(400);
+    expect(result.body.error.code).toBe("INVALID_PARAMETERS");
+    expect(result.text).not.toMatch(/URIError|%E0%A4%A/);
+  });
   it("assigns instance IDs, lists bounded history and reloads snapshots without another fetch or model call", async () => {
     const one = await createAudit();
     const two = await createAudit();

@@ -65,12 +65,16 @@ export function createAuditRouter(
     response.set("Cache-Control", "no-store");
     const host = request.get("host") ?? "";
     const origin = request.get("origin");
+    const fetchSite = request.get("sec-fetch-site");
     const localHosts = [request.socket.localPort, 5173].flatMap((port) => [
       `127.0.0.1:${port}`,
       `localhost:${port}`,
     ]);
     if (
       !localHosts.includes(host) ||
+      (fetchSite !== undefined &&
+        fetchSite !== "same-origin" &&
+        fetchSite !== "none") ||
       (origin !== undefined && origin !== `http://${host}`)
     ) {
       throw new AuditError(
@@ -222,17 +226,23 @@ export function createAuditRouter(
       ],
     };
     const safe =
-      error instanceof AuditError
-        ? error
-        : new AuditError(
-            ...((typeof type === "string" && Object.hasOwn(errors, type)
-              ? errors[type]
-              : undefined) ?? [
-              "INTERNAL_ERROR",
-              500,
-              "The audit could not be completed.",
-            ]),
-          );
+      error instanceof URIError && "status" in error && error.status === 400
+        ? new AuditError(
+            "INVALID_PARAMETERS",
+            400,
+            "The request path contains invalid URL encoding.",
+          )
+        : error instanceof AuditError
+          ? error
+          : new AuditError(
+              ...((typeof type === "string" && Object.hasOwn(errors, type)
+                ? errors[type]
+                : undefined) ?? [
+                "INTERNAL_ERROR",
+                500,
+                "The audit could not be completed.",
+              ]),
+            );
     response.status(safe.status).json({
       error: {
         code: safe.code,

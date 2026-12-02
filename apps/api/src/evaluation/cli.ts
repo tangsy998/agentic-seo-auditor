@@ -52,6 +52,11 @@ async function main() {
     process.exitCode = evaluationExitCode(report.acceptance);
   }
   if (report.budget?.stopReason) console.log(report.budget.stopReason);
+  if (report.liveOutcome) {
+    console.log(
+      `Live outcome: ${report.liveOutcome.status} (${report.executedCases}/${report.liveOutcome.plannedCases} planned cases).`,
+    );
+  }
 }
 
 main().catch((error: unknown) => {

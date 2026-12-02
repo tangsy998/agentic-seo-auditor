@@ -26,6 +26,7 @@ export function markdown(report: EvaluationReport) {
     `- Timestamp: ${report.timestamp}`,
     `- Dataset: ${escape(report.datasetVersion)}`,
     `- Commit: ${escape(report.gitCommit)}`,
+    `- Working tree at start: ${report.gitDirty === null ? "Unavailable" : report.gitDirty ? "Dirty" : "Clean"}`,
     `- Mode: ${escape(report.mode)}`,
     `- Configured live model: ${escape(report.model)}`,
     `- Selected fixture cases: ${report.selectedCases} · Executed cases and scenarios: ${report.executedCases} · Repetitions: ${report.repetitions}`,
@@ -36,6 +37,12 @@ export function markdown(report: EvaluationReport) {
     lines.push(
       `Live requests: ${report.budget.requests}. Estimated spend: ${report.budget.estimatedUsd} USD.`,
       `Stop reason: ${escape(report.budget.stopReason ?? "Completed selected run")}`,
+      "",
+    );
+  }
+  if (report.liveOutcome) {
+    lines.push(
+      `Live outcome: ${report.liveOutcome.status} (${report.executedCases}/${report.liveOutcome.plannedCases} planned cases). Command success means reports were written.`,
       "",
     );
   }

@@ -90,6 +90,82 @@ function fakeCompletion(
 }
 
 describe("Mastra and OpenRouter SDK compatibility with offline transport", () => {
+  it("bounds streamed provider response bytes before accepting any recommendation", async () => {
+    const transport: typeof fetch = vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode("data: " + "x".repeat(600 * 1024)),
+              );
+              controller.enqueue(new Uint8Array(600 * 1024));
+              controller.close();
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+    );
+    const result = await createRecommendationService(
+      modelConfig,
+      createMastraRunner(transport),
+    )(page, findings);
+    expect(result).toMatchObject({
+      status: "failed",
+      recommendations: [],
+      error: { code: "AI_LIMIT" },
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects live configuration with TLS verification disabled before invoking the runner", async () => {
+    const runner = vi.fn(createMastraRunner());
+    const config = readAiConfig({
+      AI_MODE: "live",
+      OPENROUTER_API_KEY: "synthetic-placeholder",
+      NODE_TLS_REJECT_UNAUTHORIZED: "0",
+    });
+    const result = await createRecommendationService(config, runner)(
+      page,
+      findings,
+    );
+    expect(result).toMatchObject({
+      status: "failed",
+      error: { code: "AI_CONFIGURATION" },
+    });
+    expect(runner).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain("synthetic-placeholder");
+  });
+
+  it("does not grant a tool requested by injection text that reached the provider context", async () => {
+    const wire: Body[] = [];
+    const transport: typeof fetch = vi.fn(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as Body;
+      wire.push(body);
+      return fakeCompletion(
+        body,
+        wire.length === 1 ? "inspectContent" : "readEnvironment",
+      );
+    });
+    const result = await createRecommendationService(
+      { ...modelConfig, maxSteps: 3 },
+      createMastraRunner(transport),
+    )(page, findings);
+    expect(wire).toHaveLength(2);
+    expect(
+      JSON.stringify(wire[1].messages?.filter(({ role }) => role === "tool")),
+    ).toContain("publish credentials");
+    expect(
+      wire
+        .flatMap((body) => body.tools ?? [])
+        .map((tool) => tool.function.name),
+    ).not.toContain("readEnvironment");
+    expect(result).toMatchObject({
+      status: "failed",
+      recommendations: [],
+      metrics: { toolCalls: 1 },
+    });
+  });
   it("executes a selected read-only tool and requests native structured output", async () => {
     const wire: Body[] = [];
     const transport: typeof fetch = vi.fn(async (_input, init) => {

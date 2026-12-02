@@ -21,10 +21,29 @@ function html(): {
 }
 
 describe("public webpage retrieval", () => {
+  it("redacts upstream TLS diagnostics", async () => {
+    const request = vi.fn(async () => {
+      throw new Error("Certificate diagnostic with synthetic private details");
+    });
+    await expect(
+      createPageFetcher({ resolve: resolvePublic, request })(target),
+    ).rejects.toMatchObject({
+      code: "FETCH_FAILED",
+      status: 502,
+      message: "The webpage could not be retrieved.",
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     "https://localhost./",
     "http://example.local/",
     "http://127.1/",
+    "http://0x7f000001/",
+    "http://0177.0.0.1/",
+    "http://%31%32%37.0.0.1/",
+    "http://[::]/",
+    "http://[ff02::1]/",
     "http://2130706433/",
     "http://169.254.169.254/",
     "http://[::1]/",

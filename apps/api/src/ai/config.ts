@@ -47,6 +47,9 @@ export function readAiConfig(env: NodeJS.ProcessEnv): AiConfig {
     outputTokens,
     inputBytes,
     timeoutMs,
-    invalid: invalid || (mode === "live" && !validModel),
+    invalid:
+      invalid ||
+      (mode === "live" &&
+        (!validModel || env.NODE_TLS_REJECT_UNAUTHORIZED === "0")),
   };
 }
